@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KI-EMS Energiemanagement einrichten",
+        "description": "Richtet das lokale KI-Energiemanagement (PV, Speicher, Wallbox, Wärmepumpen & Multi-Objective MPC) inklusive Seitenleisten-Panel (/ems) ein. Der Dry-Run-Sicherheitsmodus ist standardmäßig AKTIV.",
+        "data": {
+          "site_name": "Standortname",
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "config_path": "Pfad zur Geräte-Topologie YAML (relativ zu /config)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "KI-EMS ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KI-EMS Einstellungen",
+        "data": {
+          "site_name": "Standortname",
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "config_path": "Pfad zur Geräte-Topologie YAML (relativ zu /config)"
+        }
+      }
+    }
+  }
+}

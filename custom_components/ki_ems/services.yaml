@@ -1,0 +1,76 @@
+recalculate:
+  name: EMS neu berechnen
+  description: Berechnet Live-Energiebilanz, Netzzustand und gekoppelten MPC-Fahrplan sofort neu.
+
+recalculate_plan:
+  name: MPC-Fahrplan neu berechnen
+  description: Löst den gekoppelten elektro-thermischen HiGHS-LP-Optimierer neu.
+
+apply_plan_now:
+  name: Aktuellen MPC-Plan anwenden
+  description: Wendet die aktuellen Steuerkommandos an (respektiert switch.ems_dry_run).
+
+refresh_pv_forecast:
+  name: PV-Prognose aktualisieren
+  description: Aktualisiert die adaptive 21-Tage- & Open-Meteo-PV-Prognose für alle PV-Strings.
+
+train_load_forecast:
+  name: KI-Lastprognose trainieren
+  description: Trainiert das 30-Tage-MLP und die 56-Tage-Saison-Baseline auf den lokalen Recorder-Daten.
+
+refresh_grid_state:
+  name: Netzzustand aktualisieren
+  description: Aktualisiert den 48h-Netzzustands-Index und die CO2-Prognose.
+
+refresh_hp_model:
+  name: Wärmepumpen-Modell aktualisieren
+  description: Aktualisiert die COP-Kurve, 60d-Historie und 1R1C-Wärmebedarfsprognose.
+
+fetch_history:
+  name: Historische EMS-Daten abrufen
+  description: Aggregiert historische Energie- und Prognosedaten aus dem lokalen HA-Recorder.
+  fields:
+    period:
+      description: Zeitraum (day, week, month, year)
+      default: day
+      selector:
+        select:
+          options: [day, week, month, year]
+    date:
+      description: Ankerdatum (YYYY-MM-DD)
+      selector:
+        text:
+    system_id:
+      description: Bereich (total, energiesystem, goethe)
+      default: total
+      selector:
+        select:
+          options: [total, energiesystem, goethe]
+    include_forecasts:
+      description: Historische PV- und Lastprognosen einblenden
+      default: false
+      selector:
+        boolean:
+
+execute_control:
+  name: Einzelnes EMS-Steuerkommando ausführen
+  description: Führt ein Gerätekommando über das zentrale Dry-Run-Sicherheitsgate aus.
+  fields:
+    domain:
+      required: true
+      selector:
+        text:
+    service_name:
+      required: true
+      selector:
+        text:
+    entity_id:
+      selector:
+        text:
+    payload:
+      selector:
+        object:
+    reason:
+      default: manual
+      selector:
+        text:

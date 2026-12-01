@@ -1,0 +1,218 @@
+# =============================================================================
+# KI-EMS Framework — Deklarative Standort- & Geräte-Adapter-Konfiguration (AP 5)
+# Pilotstandort: Prosumer Standort
+# =============================================================================
+# Diese Datei wird beim ersten Start automatisch nach `/config/ki_ems_config.yaml`
+# kopiert und kann dort frei an eigene Zähler, PV-Strings, Speicher, Wallboxen
+# und Wärmepumpen angepasst werden (wird bei HACS-Updates nicht überschrieben).
+
+schema_version: "1.0"
+
+site:
+  id: "default_site"
+  name: "KI-EMS Prosumer Standort"
+  latitude: 49.40
+  longitude: 8.78
+  timezone: "Europe/Berlin"
+
+market_and_grid:
+  nordpool_entity: "sensor.nordpool_kwh_ger_eur_3_10_019"
+  co2_intensity_entity: "sensor.electricity_maps_co2_intensitat"
+  grid_load_mw_entity: "sensor.services_energy_charts_germany_load"
+  grid_residual_mw_entity: "sensor.services_energy_charts_germany_residual_load"
+  renewable_share_entity: "sensor.services_energy_charts_germany_renewable_share"
+  weather_entities:
+    - "weather.home"
+    - "weather.forecast_home"
+
+meters:
+  upstream_deduplication: true
+  main_grid_signed: "sensor.verteiler_smart_meter_gen_2_netzleistung"
+  main_grid_fallback: "sensor.solar_energiesystem_solix_power_dock_netzleistung"
+  main_grid_import: "sensor.smart_meter_gen_2_netznutzung"
+  main_grid_export: "sensor.smart_meter_gen_2_netzeinspeisung"
+  submeters:
+    goethe_og:
+      name: "Shelly Pro 3EM (Goethe OG)"
+      system_id: "goethe"
+      power_entity: "sensor.shellypro3em_ecc9ffe70b24_leistung"
+      power_alt_entity: "sensor.shellypro3em_ecc9ffe70b24_power"
+      import_entity: "sensor.goethe_og_netznutzung_2"
+      export_entity: "sensor.goethe_og_netzeinspeisung_2"
+    basement_shelly:
+      name: "Shelly Pro 3EM (Keller)"
+      system_id: "energiesystem"
+      power_entity: "sensor.shellypro3em_34987a4663b8_power"
+
+pv_arrays:
+  - id: "east"
+    name: "PV Ost (30°)"
+    system_id: "goethe"
+    target: "Solarbank 2 / Marstek"
+    tilt: 30.0
+    azimuth: -90.0
+    default_kwp: 1.8
+    default_enabled: true
+    kwp_key: "ems_pv_east_kwp"
+    enabled_key: "ems_pv_east_enabled"
+    recorder_entities:
+      - "sensor.solix_1_solarleistung"
+      - "sensor.solix_2_solarleistung"
+  - id: "south"
+    name: "PV Süd-Fassade (90°)"
+    system_id: "energiesystem"
+    target: "Solarbank 4 #1 / Power Dock"
+    tilt: 90.0
+    azimuth: 0.0
+    default_kwp: 2.0
+    default_enabled: true
+    kwp_key: "ems_pv_south_kwp"
+    enabled_key: "ems_pv_south_enabled"
+    recorder_entities:
+      - "sensor.solar_energiesystem_solix_power_dock_solarleistung_gesamt"
+  - id: "west"
+    name: "PV West (30°)"
+    system_id: "energiesystem"
+    target: "Solarbank 4 #2 / Power Dock"
+    tilt: 30.0
+    azimuth: 90.0
+    default_kwp: 1.8
+    default_enabled: false
+    kwp_key: "ems_pv_west_kwp"
+    enabled_key: "ems_pv_west_enabled"
+    recorder_entities: []
+
+batteries:
+  power_dock:
+    name: "SOLIX Power Dock"
+    system_id: "energiesystem"
+    adapter: "anker_solix_power_dock"
+    default_capacity_kwh: 15.42
+    max_discharge_kw: 4.8
+    telemetry:
+      solar_w: "sensor.solar_energiesystem_solix_power_dock_solarleistung_gesamt"
+      home_w: "sensor.solar_energiesystem_solix_power_dock_hausbedarf"
+      grid_w: "sensor.solar_energiesystem_solix_power_dock_netzleistung"
+      battery_w: "sensor.solar_energiesystem_solix_power_dock_akkuleistung_gesamt"
+      soc: "sensor.solar_energiesystem_solix_power_dock_gesamtladestand"
+      soc_alt: "sensor.solar_energiesystem_solix_power_dock_ladestand_gesamt"
+    controls:
+      mode_entity: "select.solar_energiesystem_solix_power_dock_benutzermodus"
+      emergency_charge_entity: "switch.solar_energiesystem_solix_power_dock_notladeoption"
+      load_preset_entity: "number.solar_energiesystem_solix_power_dock_system_lastvorgabe"
+      output_limit_entity: "number.solar_energiesystem_solix_power_dock_abgabelimit"
+      soc_max_entity: "number.solar_energiesystem_solix_power_dock_soc_maximum"
+      tariff_price_entity: "number.solar_energiesystem_solix_power_dock_tarifpreis_kwh"
+      tariff_period_entity: "select.solar_energiesystem_solix_power_dock_tarif_nutzungszeit"
+  marstek_venus_e:
+    name: "Marstek Venus E 3.0"
+    system_id: "goethe"
+    adapter: "marstek_local_api"
+    default_capacity_kwh: 5.12
+    max_discharge_kw: 2.5
+    telemetry:
+      soc: "sensor.marstek_venuse_3_0_state_of_charge"
+      power_in: "sensor.marstek_venuse_3_0_power_in"
+      power_out: "sensor.marstek_venuse_3_0_power_out"
+      grid_power_inverted: "sensor.marstek_venuse_3_0_grid_power"
+      rated_capacity: "sensor.marstek_venuse_3_0_rated_capacity"
+      temperature: "sensor.marstek_venuse_3_0_battery_temperature"
+    controls:
+      mode_entity: "select.marstek_venuse_3_0_operating_mode"
+
+ev_chargers:
+  primary_wallbox:
+    id: "v1_smart_ev_charger"
+    name: "Anker SOLIX V1 EV Charger (Wallbox)"
+    model: "V1-EVSE-11kW"
+    system_id: "energiesystem"
+    adapter: "anker_solix_evse"
+    min_current_a: 6
+    max_current_a: 16
+    para14a_controllable: true
+    telemetry:
+      power_w: "sensor.v1_smart_ev_charger_aufladeleistung"
+      state: "sensor.v1_smart_ev_charger_ev_ladestation_zustand"
+      cable_connected: "binary_sensor.v1_smart_ev_charger_ladekabelstatus"
+      wifi_connected: "binary_sensor.v1_smart_ev_charger_wifi_verbindung"
+      session_kwh: "sensor.v1_smart_ev_charger_aufladeenergie"
+      total_kwh: "sensor.v1_smart_ev_charger_gesamtladung"
+      ocpp_status: "sensor.v1_smart_ev_charger_ocpp_verbindung"
+      phase_mode: "sensor.v1_smart_ev_charger_phasenbetriebsmodus"
+    controls:
+      mode_entity: "select.v1_smart_ev_charger_ladestation_modus"
+      max_current_entity: "select.v1_smart_ev_charger_max_ev_ladestrom"
+      solar_mode_entity: "select.v1_smart_ev_charger_solar_lademodus"
+      enable_switch_entity: "switch.v1_smart_ev_charger_aktiviere_ladevorgang"
+
+heat_pumps:
+  klima_eg:
+    id: "klima_eg"
+    name: "Klima EG (Split-WP · WZ/SZ)"
+    system_id: "energiesystem"
+    adapter: "midea_ac_lan"
+    para14a_controllable: true
+    max_electric_w: 1800
+    rated_thermal_kw: 5.3
+    nominal_cop: 4.1
+    thermal_capacity_kwh_k: 2.8
+    thermal_loss_kw_k: 0.065
+    solar_gain_factor: 0.24
+    internal_gain_share: 0.42
+    occupancy_gain_kw: 0.12
+    telemetry:
+      power_w: "sensor.shellyproem50_441d6474f708_energy_meter_0_leistung"
+      energy_kwh: "sensor.verteiler_shellyproem50_441d6474f708_energy_meter_0_klima_eg_energie"
+    indoor_units:
+      - entity_id: "climate.152832117686489_climate"
+        name: "Wohnzimmer"
+      - entity_id: "climate.152832117686487_climate"
+        name: "Schlafzimmer"
+  klima_og:
+    id: "klima_og"
+    name: "Klima OG (Split-WP · Atelier/Musik)"
+    system_id: "goethe"
+    adapter: "midea_ac_lan"
+    para14a_controllable: true
+    max_electric_w: 1800
+    rated_thermal_kw: 5.3
+    nominal_cop: 4.1
+    thermal_capacity_kwh_k: 2.4
+    thermal_loss_kw_k: 0.060
+    solar_gain_factor: 0.28
+    internal_gain_share: 0.30
+    occupancy_gain_kw: 0.08
+    telemetry:
+      power_w: "sensor.shellyproem50_ece334f783e4_energy_meter_0_leistung"
+      energy_kwh: "sensor.verteiler_shellyproem50_ece334f783e4_energy_meter_0_klima_og_energie"
+    indoor_units:
+      - entity_id: "climate.153931629173018_climate"
+        name: "Atelier"
+      - entity_id: "climate.152832117545882_climate"
+        name: "Musikzimmer"
+
+recorder_load_mapping:
+  es_solar:
+    - "sensor.solar_energiesystem_solix_power_dock_solarleistung_gesamt"
+  goethe_solar:
+    - "sensor.solix_1_solarleistung"
+    - "sensor.solix_2_solarleistung"
+  es_battery:
+    - "sensor.solar_energiesystem_solix_power_dock_akkuleistung_gesamt"
+  goethe_battery:
+    - "sensor.solarbank_2_e1600_ac_akkuleistung"
+    - "sensor.solix_1_akkuleistung"
+    - "sensor.solix_2_akkuleistung"
+  marstek_in:
+    - "sensor.marstek_venuse_3_0_power_in"
+  marstek_out:
+    - "sensor.marstek_venuse_3_0_power_out"
+  marstek_inverted:
+    - "sensor.marstek_venuse_3_0_grid_power"
+  main_grid:
+    - "sensor.solar_energiesystem_solix_power_dock_netzleistung"
+  main_grid_fallback:
+    - "sensor.verteiler_smart_meter_gen_2_netzleistung"
+  shelly_grid:
+    - "sensor.shellypro3em_34987a4663b8_power"
+    - "sensor.shellypro3em_ecc9ffe70b24_leistung"

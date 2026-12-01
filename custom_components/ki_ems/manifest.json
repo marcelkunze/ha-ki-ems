@@ -1,0 +1,24 @@
+{
+  "domain": "ki_ems",
+  "name": "KI-EMS Energiemanagement",
+  "version": "1.2.0",
+  "documentation": "https://github.com/marcelkunze/ha-ki-ems",
+  "issue_tracker": "https://github.com/marcelkunze/ha-ki-ems/issues",
+  "codeowners": [
+    "@marcelkunze"
+  ],
+  "requirements": [
+    "numpy>=1.26.0",
+    "scipy>=1.11.0",
+    "PyYAML>=6.0"
+  ],
+  "dependencies": [
+    "http",
+    "panel_custom",
+    "frontend",
+    "recorder"
+  ],
+  "config_flow": true,
+  "iot_class": "local_polling",
+  "integration_type": "service"
+}

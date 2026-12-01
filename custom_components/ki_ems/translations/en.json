@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up KI-EMS Energy Management",
+        "description": "Sets up local AI energy management (PV, batteries, EV charger, heat pumps & Multi-Objective MPC) including the sidebar panel (/ems). Safe Dry-Run mode is enabled by default.",
+        "data": {
+          "site_name": "Site name",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "config_path": "Device topology YAML path (relative to /config)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "KI-EMS is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "KI-EMS Options",
+        "data": {
+          "site_name": "Site name",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "config_path": "Device topology YAML path (relative to /config)"
+        }
+      }
+    }
+  }
+}
