@@ -26,7 +26,7 @@ class KiEmsSelect(RestoreEntity, SelectEntity):
         self._coord = coord
         self._key = key
         self._attr_unique_id = f"{DOMAIN}_{key}"
-        self._attr_suggested_object_id = key
+        self.entity_id = f"select.{key}"
         self._attr_name = cfg["name"]
         self._attr_icon = cfg.get("icon")
         self._attr_options = list(cfg["options"])

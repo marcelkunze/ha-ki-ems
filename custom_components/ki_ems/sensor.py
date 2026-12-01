@@ -175,7 +175,7 @@ class KiEmsSensor(SensorEntity):
         self._coord = coord
         self._spec = spec
         self._attr_unique_id = f"{DOMAIN}_{spec.key}"
-        self._attr_suggested_object_id = spec.key
+        self.entity_id = f"sensor.{spec.key}"
         self._attr_name = spec.name
         self._attr_native_unit_of_measurement = spec.unit
         self._attr_device_class = spec.device_class

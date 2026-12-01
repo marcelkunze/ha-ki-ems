@@ -11,17 +11,58 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN, PANEL_ICON, PANEL_TITLE, PANEL_URL_PATH, STATIC_URL_PATH, VERSION
+from .const import (
+    DOMAIN,
+    NUMBER_DEFS,
+    PANEL_ICON,
+    PANEL_TITLE,
+    PANEL_URL_PATH,
+    SELECT_DEFS,
+    STATIC_URL_PATH,
+    SWITCH_DEFS,
+    VERSION,
+)
 from .coordinator import KiEmsCoordinator
+from .sensor import SENSOR_SPECS
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.SELECT, Platform.NUMBER, Platform.SENSOR]
 
 
+def _migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Ensure all ki_ems entities use canonical English entity_ids (migrates v1.2.0 installs)."""
+    ent_reg = er.async_get(hass)
+    desired: dict[tuple[str, str], str] = {}
+    for k in SWITCH_DEFS:
+        desired[("switch", f"{DOMAIN}_{k}")] = f"switch.{k}"
+    for k in SELECT_DEFS:
+        desired[("select", f"{DOMAIN}_{k}")] = f"select.{k}"
+    for k in NUMBER_DEFS:
+        desired[("number", f"{DOMAIN}_{k}")] = f"number.{k}"
+    for spec in SENSOR_SPECS:
+        desired[("sensor", f"{DOMAIN}_{spec.key}")] = f"sensor.{spec.key}"
+
+    migrated = 0
+    for (platform_domain, unique_id), target_eid in desired.items():
+        existing_eid = ent_reg.async_get_entity_id(platform_domain, DOMAIN, unique_id)
+        if existing_eid and existing_eid != target_eid and not ent_reg.async_get(target_eid):
+            try:
+                ent_reg.async_update_entity(existing_eid, new_entity_id=target_eid)
+                migrated += 1
+            except Exception as exc:
+                _LOGGER.warning("Could not migrate %s -> %s: %s", existing_eid, target_eid, exc)
+    if migrated:
+        _LOGGER.info("KI-EMS migrated %d entity IDs to canonical ems_* format", migrated)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up KI-EMS from a config entry (HACS / UI install)."""
     hass.data.setdefault(DOMAIN, {})
+
+    # 0. Migrate any v1.2.0 localized entity IDs to canonical ems_* IDs before forwarding platforms
+    _migrate_entity_ids(hass, entry)
 
     coord = KiEmsCoordinator(hass, entry)
     hass.data[DOMAIN][entry.entry_id] = coord
