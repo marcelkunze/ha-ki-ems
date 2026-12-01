@@ -153,18 +153,22 @@ class KiEmsCoordinator:
         # Kick off slower network/ML jobs in background so HA startup is instant!
         self.hass.async_create_task(self._async_initial_forecasts())
 
-        self._unsubs.append(
-            async_track_time_interval(self.hass, lambda _now: self.hass.async_create_task(self.async_refresh_fast()), timedelta(seconds=15))
-        )
-        self._unsubs.append(
-            async_track_time_interval(self.hass, lambda _now: self.hass.async_create_task(self.async_refresh_pv()), timedelta(minutes=30))
-        )
-        self._unsubs.append(
-            async_track_time_interval(self.hass, lambda _now: self.hass.async_create_task(self.async_refresh_hp()), timedelta(minutes=30))
-        )
-        self._unsubs.append(
-            async_track_time_interval(self.hass, lambda _now: self.hass.async_create_task(self.async_train_load()), timedelta(hours=6))
-        )
+        async def _tick_fast(_now) -> None:
+            await self.async_refresh_fast()
+
+        async def _tick_pv(_now) -> None:
+            await self.async_refresh_pv()
+
+        async def _tick_hp(_now) -> None:
+            await self.async_refresh_hp()
+
+        async def _tick_load(_now) -> None:
+            await self.async_train_load()
+
+        self._unsubs.append(async_track_time_interval(self.hass, _tick_fast, timedelta(seconds=15)))
+        self._unsubs.append(async_track_time_interval(self.hass, _tick_pv, timedelta(minutes=30)))
+        self._unsubs.append(async_track_time_interval(self.hass, _tick_hp, timedelta(minutes=30)))
+        self._unsubs.append(async_track_time_interval(self.hass, _tick_load, timedelta(hours=6)))
 
     async def _async_initial_forecasts(self) -> None:
         await asyncio.sleep(2.0)
