@@ -29,6 +29,7 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
     ms_ctrl = ctrl_map.get("marstek") or {}
     wb_ctrl = ctrl_map.get("wallbox") or {}
     hp_units_cfg = ctrl_map.get("heat_pumps") or {}
+    hydronic_hps = list(ctrl_map.get("heat_pumps_hydronic") or [])
 
     pd_mode_entity = pd_ctrl.get("mode_entity", "select.solar_energiesystem_solix_power_dock_benutzermodus")
     pd_emergency_charge_entity = pd_ctrl.get("emergency_charge_entity", "switch.solar_energiesystem_solix_power_dock_notladeoption")
@@ -381,6 +382,8 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
                     "eg_temp_c": round(te, 1),
                     "og_temp_c": round(to_in, 1),
                     "cop": round(cop, 2),
+                    "hp_flow_temp_c": round(max(28.0, min(48.0, 38.0 - 0.50 * (horizon_tout[i] - 2.0))), 1),
+                    "hp_sg_ready": 2,
                     "grid_stress": round(stress, 1),
                     "co2_g": round(co2_g, 0),
                     "action": "pv_surplus" if (load - pv) < -0.05 else ("manual" if mode == "Manuell" else "self_consumption"),
@@ -835,6 +838,21 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
                 else:
                     ev_act = "idle"
 
+                # Adaptive Air-to-Water Flow-Temperature (VDI 4640 + MPC thermal buffer modulation) & SG-Ready state (1..4)
+                tf_vdi = max(28.0, min(48.0, 38.0 - 0.50 * (horizon_tout[t] - 2.0)))
+                if para14a_active and hp_tot_kw < 0.15:
+                    hp_sg_mode = 1
+                    hp_flow_t = max(26.0, tf_vdi - 2.0)
+                elif hp_tot_kw >= 1.5 and (pv_surplus >= 0.45 or price <= effective_charge_cutoff):
+                    hp_sg_mode = 4
+                    hp_flow_t = min(48.0, tf_vdi + 2.5)
+                elif hp_tot_kw >= 0.55 and (pv_surplus >= 0.15 or price <= avg_price * 0.94):
+                    hp_sg_mode = 3
+                    hp_flow_t = min(46.0, tf_vdi + 1.0)
+                else:
+                    hp_sg_mode = 2
+                    hp_flow_t = max(28.0, tf_vdi - 1.5)
+
                 schedule.append(
                     {
                         "idx": t,
@@ -852,6 +870,8 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
                         "eg_temp_c": round(t_eg_end, 1),
                         "og_temp_c": round(t_og_end, 1),
                         "cop": round(cop, 2),
+                        "hp_flow_temp_c": round(hp_flow_t, 1),
+                        "hp_sg_ready": hp_sg_mode,
                         "grid_stress": round(stress, 1),
                         "co2_g": round(co2_g, 0),
                         "action": action,
@@ -1052,11 +1072,43 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
                     }
                 )
 
+    hydronic_protocol_status = []
     if hp_active and mode != "Manuell":
         if ctrl_hp_eg:
             _emit_hp_zone_cmds("Klima EG", eg_climate_units, cur_hp_eg_w, float(cur_slot.get("eg_temp_c", t_mid_c)))
         if ctrl_hp_og:
             _emit_hp_zone_cmds("Klima OG", og_climate_units, cur_hp_og_w, float(cur_slot.get("og_temp_c", t_mid_c)))
+
+        # Air-to-Water Heat Pump Commands (Modbus / EEBus / SG-Ready + Flow-Temperature + Buffer Tank Boost)
+        cur_sg = int(cur_slot.get("hp_sg_ready", 2))
+        cur_flow_t = float(cur_slot.get("hp_flow_temp_c", 35.0))
+        sg_labels = {
+            1: "1: EVU/§14a Sperre",
+            2: "2: Normalbetrieb",
+            3: "3: Einschaltempfehlung (PV/Tarif)",
+            4: "4: Anlaufbefehl (Puffer-Boost)",
+        }
+        for hhp in hydronic_hps:
+            hname = hhp.get("name", "Luft-Wasser-WP")
+            avail = set(hhp.get("available_entities") or [])
+            if hhp.get("read_only") or not avail:
+                hydronic_protocol_status.append(f"{hname}: Read-Only Fallback (kein Modbus/EEBus-Schreibzugriff)")
+                continue
+            hydronic_protocol_status.append(f"{hname}: Aktiv (SG-Ready {cur_sg} · Vorlauf {cur_flow_t:.1f} °C)")
+            sge = hhp.get("sg_ready_entity")
+            fte = hhp.get("flow_temp_entity")
+            bbe = hhp.get("buffer_boost_entity")
+            if sge and sge in avail:
+                dom_sg = sge.split(".")[0]
+                if dom_sg == "number":
+                    pending_commands.append({"device": hname, "domain": "number", "service": "set_value", "entity_id": sge, "payload": {"value": cur_sg}, "reason": f"SG-Ready Modus {sg_labels.get(cur_sg, str(cur_sg))}"})
+                else:
+                    pending_commands.append({"device": hname, "domain": "select", "service": "select_option", "entity_id": sge, "payload": {"option": str(cur_sg)}, "reason": f"SG-Ready Modus {sg_labels.get(cur_sg, str(cur_sg))}"})
+            if fte and fte in avail:
+                pending_commands.append({"device": hname, "domain": "number", "service": "set_value", "entity_id": fte, "payload": {"value": round(cur_flow_t, 1)}, "reason": f"Adaptive Vorlauftemperatur auf {cur_flow_t:.1f} °C regeln (COP- & Pufferoptimiert)"})
+            if bbe and bbe in avail:
+                srv_bb = "turn_on" if cur_sg in (3, 4) else "turn_off"
+                pending_commands.append({"device": hname, "domain": "switch", "service": srv_bb, "entity_id": bbe, "payload": {}, "reason": f"Hydraulischer Pufferspeicher-Boost {'aktivieren' if srv_bb == 'turn_on' else 'beenden'}"})
 
     cheap_hours = [r["label"] for r in schedule if r["action"] == "charge_grid"]
     hold_hours = [r["label"] for r in schedule if r["action"] == "hold_soc"]
@@ -1093,6 +1145,9 @@ def compute_dynamic_schedule(cfg: dict) -> dict:
             "baseline_hp_kwh": baseline["hp_kwh"],
             "hp_hvac_mode": hp_hvac_mode,
             "hp_avg_cop": round(avg_cop, 2),
+            "hp_flow_temp_c": float(cur_slot.get("hp_flow_temp_c", 35.0)),
+            "hp_sg_ready": int(cur_slot.get("hp_sg_ready", 2)),
+            "hp_hydronic_status": hydronic_protocol_status,
             "hp_active_hours": hp_hours,
             "ev_target_kwh": round(ev_target_kwh, 1),
             "ev_departure_hour": ev_dep_hour,

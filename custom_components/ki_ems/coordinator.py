@@ -142,7 +142,7 @@ class KiEmsCoordinator:
         elif key == "ems_load_forecast_model":
             self._republish_load_selection()
             self.hass.async_create_task(self.async_refresh_fast())
-        elif key in ("ems_hp_season_mode", "ems_hp_comfort_min_c", "ems_hp_comfort_max_c"):
+        elif key in ("ems_hp_season_mode", "ems_hp_forecast_model", "ems_hp_comfort_min_c", "ems_hp_comfort_max_c"):
             self.hass.async_create_task(self.async_refresh_hp())
         else:
             self.hass.async_create_task(self.async_refresh_fast())
@@ -263,6 +263,29 @@ class KiEmsCoordinator:
         load_sel = str(self.controls.get("ems_load_forecast_model", "Auto (Bester Backtest)"))
         load_source = "Statisches Profil" if load_sel == "Statisches Profil" else str(self.load_data.get("active_model_label") or "Statisches Profil")
 
+        hp_all_cfg = cfg_get(ems_cfg, "heat_pumps", default={}) or {}
+        hydronic_hps = []
+        for hp_k, hp_v in hp_all_cfg.items():
+            if not isinstance(hp_v, dict):
+                continue
+            ctrls = hp_v.get("controls") or {}
+            if ctrls or str(hp_v.get("adapter", "")).lower() in ("modbus_sg_ready_or_eebus", "eebus", "modbus", "sg_ready", "luft_wasser"):
+                hydronic_hps.append(
+                    {
+                        "id": hp_v.get("id", hp_k),
+                        "name": hp_v.get("name", hp_k),
+                        "adapter": hp_v.get("adapter", "modbus_sg_ready_or_eebus"),
+                        "read_only": bool(ctrls.get("read_only", False)),
+                        "sg_ready_entity": ctrls.get("sg_ready_entity"),
+                        "flow_temp_entity": ctrls.get("flow_temp_entity"),
+                        "buffer_boost_entity": ctrls.get("buffer_boost_entity"),
+                        "available_entities": [
+                            e for e in (ctrls.get("sg_ready_entity"), ctrls.get("flow_temp_entity"), ctrls.get("buffer_boost_entity"))
+                            if e and e in states and str((states.get(e) or {}).get("state", "")).lower() not in ("unavailable", "unknown")
+                        ],
+                    }
+                )
+
         device_controls = {
             "power_dock": cfg_get(ems_cfg, "batteries", "power_dock", "controls", default={}) or {},
             "marstek": cfg_get(ems_cfg, "batteries", "marstek_venus_e", "controls", default={}) or {},
@@ -271,6 +294,7 @@ class KiEmsCoordinator:
                 "klima_eg": cfg_get(ems_cfg, "heat_pumps", "klima_eg", "indoor_units", default=[]) or [],
                 "klima_og": cfg_get(ems_cfg, "heat_pumps", "klima_og", "indoor_units", default=[]) or [],
             },
+            "heat_pumps_hydronic": hydronic_hps,
         }
 
         cfg = {
@@ -653,6 +677,7 @@ class KiEmsCoordinator:
                     "tomorrow_str": (now_local + timedelta(days=1)).strftime("%Y-%m-%d"),
                     "cur_hour": now_local.hour,
                     "season_mode": str(self.controls.get("ems_hp_season_mode", "Heizen (Winter)")),
+                    "forecast_model": str(self.controls.get("ems_hp_forecast_model", "Auto (Bester Backtest)")),
                     "comfort_min_c": float(self.controls.get("ems_hp_comfort_min_c", 20.5)),
                     "comfort_max_c": float(self.controls.get("ems_hp_comfort_max_c", 23.0)),
                     "eg_temp_in": self.engine_data.get("hp_eg_temp"),

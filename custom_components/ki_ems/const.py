@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "ki_ems"
-VERSION = "1.2.3"
+VERSION = "1.3.0"
 
 CONF_SITE_NAME = "site_name"
 CONF_CONFIG_PATH = "config_path"
@@ -127,6 +127,16 @@ SELECT_DEFS: dict[str, dict] = {
             "Aus",
         ],
         "default": "Heizen (Winter)",
+    },
+    "ems_hp_forecast_model": {
+        "name": "EMS Wärmepumpen KI-Prognosemodell",
+        "icon": "mdi:chip",
+        "options": [
+            "Auto (Bester Backtest)",
+            "KI-Modell (LSTM-Attention INT8)",
+            "1R1C Zustandsraummodell (Physik)",
+        ],
+        "default": "Auto (Bester Backtest)",
     },
 }
 
