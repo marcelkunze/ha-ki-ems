@@ -690,8 +690,9 @@ class KiEmsCoordinator:
     async def async_fetch_history(
         self, period: str = "day", date_str: str = "", system_id: str = "total", include_forecasts: bool = False
     ) -> dict[str, Any]:
+        ems_cfg = await self._load_yaml_config()
         win = build_query_window(str(period or "day"), str(date_str or ""))
-        spec = system_sensor_spec(str(system_id or "total"))
+        spec = system_sensor_spec(str(system_id or "total"), ems_cfg)
         start_dt = datetime.fromisoformat(win["start_iso"])
         end_dt = datetime.fromisoformat(win["end_iso"])
 
@@ -703,11 +704,28 @@ class KiEmsCoordinator:
         pv_fc_map: dict = {}
         load_fc_map: dict = {}
         if bool(include_forecasts):
-            all_arrays = [
-                {"id": "east", "system_id": "goethe", "kwp": float(self.controls["ems_pv_east_kwp"]), "tilt": 30.0, "azimuth": -90.0, "enabled": bool(self.controls["ems_pv_east_enabled"])},
-                {"id": "south", "system_id": "energiesystem", "kwp": float(self.controls["ems_pv_south_kwp"]), "tilt": 90.0, "azimuth": 0.0, "enabled": bool(self.controls["ems_pv_south_enabled"])},
-                {"id": "west", "system_id": "energiesystem", "kwp": float(self.controls["ems_pv_west_kwp"]), "tilt": 30.0, "azimuth": 90.0, "enabled": bool(self.controls["ems_pv_west_enabled"])},
-            ]
+            cfg_arrays = cfg_get(ems_cfg, "pv_arrays", default=None)
+            if isinstance(cfg_arrays, list) and cfg_arrays:
+                all_arrays = []
+                for a in cfg_arrays:
+                    kwp_k = a.get("kwp_key") or str(a.get("kwp_helper", "")).split(".")[-1]
+                    en_k = a.get("enabled_key") or str(a.get("enabled_helper", "")).split(".")[-1]
+                    all_arrays.append(
+                        {
+                            "id": a.get("id", "pv"),
+                            "system_id": a.get("system_id", "energiesystem"),
+                            "kwp": float(self.controls.get(kwp_k, a.get("default_kwp", 1.8))),
+                            "tilt": float(a.get("tilt", 30.0)),
+                            "azimuth": float(a.get("azimuth", 0.0)),
+                            "enabled": bool(self.controls.get(en_k, a.get("default_enabled", True))),
+                        }
+                    )
+            else:
+                all_arrays = [
+                    {"id": "east", "system_id": "goethe", "kwp": float(self.controls["ems_pv_east_kwp"]), "tilt": 30.0, "azimuth": -90.0, "enabled": bool(self.controls["ems_pv_east_enabled"])},
+                    {"id": "south", "system_id": "energiesystem", "kwp": float(self.controls["ems_pv_south_kwp"]), "tilt": 90.0, "azimuth": 0.0, "enabled": bool(self.controls["ems_pv_south_enabled"])},
+                    {"id": "west", "system_id": "energiesystem", "kwp": float(self.controls["ems_pv_west_kwp"]), "tilt": 30.0, "azimuth": 90.0, "enabled": bool(self.controls["ems_pv_west_enabled"])},
+                ]
             sys_str = str(system_id)
             if sys_str == "energiesystem":
                 target_arrays = [a for a in all_arrays if a["system_id"] == "energiesystem"]

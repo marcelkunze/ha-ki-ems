@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "ki_ems"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 
 CONF_SITE_NAME = "site_name"
 CONF_CONFIG_PATH = "config_path"

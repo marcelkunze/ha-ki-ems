@@ -80,46 +80,110 @@ def build_query_window(period: str, date_str: str):
     }
 
 
-def system_sensor_spec(system_id: str) -> dict:
-    """Sensor sets matching EMS3 EntityMapper upstream meter deduplication."""
-    es_solar = ["sensor.solar_energiesystem_solix_power_dock_solarleistung_gesamt"]
-    es_bat = ["sensor.solar_energiesystem_solix_power_dock_akkuleistung_gesamt"]
-    es_soc = [
-        "sensor.solar_energiesystem_solix_power_dock_gesamtladestand",
-        "sensor.solarbank_4_e5000_pro_ladestand",
-        "sensor.solarbank_4_e5000_pro_ladestand_2",
-        "sensor.solarbank_3_e2700_pro_ladestand",
-    ]
-    main_grid = ["sensor.solar_energiesystem_solix_power_dock_netzleistung"]
-    main_grid_fallback = ["sensor.verteiler_smart_meter_gen_2_netzleistung"]
+def _as_entity_list(val) -> list[str]:
+    if isinstance(val, list):
+        return [str(x) for x in val if x]
+    if isinstance(val, str) and val.strip():
+        return [val.strip()]
+    return []
 
-    goethe_solar = ["sensor.solix_1_solarleistung", "sensor.solix_2_solarleistung"]
-    goethe_bat = [
-        "sensor.solarbank_2_e1600_ac_akkuleistung",
-        "sensor.solix_1_akkuleistung",
-        "sensor.solix_2_akkuleistung",
-    ]
-    goethe_charge = ["sensor.marstek_venuse_3_0_power_in"]
-    goethe_discharge = ["sensor.marstek_venuse_3_0_power_out"]
-    goethe_inv_bat = ["sensor.marstek_venuse_3_0_grid_power"]
-    goethe_grid = ["sensor.shellypro3em_ecc9ffe70b24_leistung"]
-    goethe_soc = [
-        "sensor.solarbank_2_e1600_ac_ladestand",
-        "sensor.solix_1_ladestand",
-        "sensor.solix_2_ladestand",
-        "sensor.marstek_venuse_3_0_state_of_charge",
-    ]
+
+def system_sensor_spec(system_id: str, ems_cfg: dict | None = None) -> dict:
+    """Build recorder sensor sets dynamically from YAML topology (with pilot defaults as fallback)."""
+    if isinstance(ems_cfg, dict) and ems_cfg:
+        rlm = ems_cfg.get("recorder_load_mapping") or {}
+        meters = ems_cfg.get("meters") or {}
+        bats = ems_cfg.get("batteries") or {}
+        pv_arrays = ems_cfg.get("pv_arrays") or []
+
+        def _pv_rec(sys_key: str) -> list[str]:
+            out: list[str] = []
+            for a in pv_arrays:
+                if isinstance(a, dict) and a.get("system_id", "energiesystem") == sys_key:
+                    out.extend(_as_entity_list(a.get("recorder_entities")))
+            return out
+
+        def _bat_tel(sys_key: str, field: str) -> list[str]:
+            out: list[str] = []
+            for b in bats.values():
+                if isinstance(b, dict) and b.get("system_id", "energiesystem") == sys_key:
+                    tel = b.get("telemetry") or {}
+                    out.extend(_as_entity_list(tel.get(field)))
+            return out
+
+        es_solar = _as_entity_list(rlm.get("es_solar")) or _pv_rec("energiesystem") or _bat_tel("energiesystem", "solar_w")
+        goethe_solar = _as_entity_list(rlm.get("goethe_solar")) or _pv_rec("goethe") or _bat_tel("goethe", "solar_w")
+
+        es_bat = _as_entity_list(rlm.get("es_battery")) or _bat_tel("energiesystem", "battery_w")
+        goethe_bat = _as_entity_list(rlm.get("goethe_battery")) or _bat_tel("goethe", "battery_w")
+
+        es_charge = _as_entity_list(rlm.get("es_charge")) or _bat_tel("energiesystem", "power_in")
+        es_discharge = _as_entity_list(rlm.get("es_discharge")) or _bat_tel("energiesystem", "power_out")
+        es_inv_bat = _as_entity_list(rlm.get("es_inverted")) or _bat_tel("energiesystem", "grid_power_inverted")
+
+        goethe_charge = _as_entity_list(rlm.get("marstek_in")) or _bat_tel("goethe", "power_in")
+        goethe_discharge = _as_entity_list(rlm.get("marstek_out")) or _bat_tel("goethe", "power_out")
+        goethe_inv_bat = _as_entity_list(rlm.get("marstek_inverted")) or _bat_tel("goethe", "grid_power_inverted")
+
+        main_grid = (
+            _as_entity_list(rlm.get("main_grid"))
+            or _as_entity_list(meters.get("main_grid_signed"))
+            or _as_entity_list(meters.get("main_grid_fallback"))
+        )
+        main_grid_fallback = _as_entity_list(rlm.get("main_grid_fallback")) or _as_entity_list(meters.get("main_grid_fallback"))
+
+        submeters = meters.get("submeters") or {}
+        goethe_grid = _as_entity_list(rlm.get("goethe_grid")) or [
+            str(sm["power_entity"])
+            for sm in submeters.values()
+            if isinstance(sm, dict) and sm.get("system_id") == "goethe" and sm.get("power_entity")
+        ]
+        dedup = bool(meters.get("upstream_deduplication", bool(goethe_grid)))
+        es_grid_subtract = goethe_grid if dedup else []
+
+        es_soc = _as_entity_list(rlm.get("es_soc")) or _bat_tel("energiesystem", "soc")
+        goethe_soc = _as_entity_list(rlm.get("goethe_soc")) or _bat_tel("goethe", "soc")
+    else:
+        es_solar = ["sensor.solar_energiesystem_solix_power_dock_solarleistung_gesamt"]
+        es_bat = ["sensor.solar_energiesystem_solix_power_dock_akkuleistung_gesamt"]
+        es_charge, es_discharge, es_inv_bat = [], [], []
+        es_soc = [
+            "sensor.solar_energiesystem_solix_power_dock_gesamtladestand",
+            "sensor.solarbank_4_e5000_pro_ladestand",
+            "sensor.solarbank_4_e5000_pro_ladestand_2",
+            "sensor.solarbank_3_e2700_pro_ladestand",
+        ]
+        main_grid = ["sensor.solar_energiesystem_solix_power_dock_netzleistung"]
+        main_grid_fallback = ["sensor.verteiler_smart_meter_gen_2_netzleistung"]
+
+        goethe_solar = ["sensor.solix_1_solarleistung", "sensor.solix_2_solarleistung"]
+        goethe_bat = [
+            "sensor.solarbank_2_e1600_ac_akkuleistung",
+            "sensor.solix_1_akkuleistung",
+            "sensor.solix_2_akkuleistung",
+        ]
+        goethe_charge = ["sensor.marstek_venuse_3_0_power_in"]
+        goethe_discharge = ["sensor.marstek_venuse_3_0_power_out"]
+        goethe_inv_bat = ["sensor.marstek_venuse_3_0_grid_power"]
+        goethe_grid = ["sensor.shellypro3em_ecc9ffe70b24_leistung"]
+        es_grid_subtract = goethe_grid
+        goethe_soc = [
+            "sensor.solarbank_2_e1600_ac_ladestand",
+            "sensor.solix_1_ladestand",
+            "sensor.solix_2_ladestand",
+            "sensor.marstek_venuse_3_0_state_of_charge",
+        ]
 
     if system_id == "energiesystem":
         spec = {
             "solar": es_solar,
             "storage": es_bat,
-            "charge": [],
-            "discharge": [],
-            "inv_storage": [],
+            "charge": es_charge,
+            "discharge": es_discharge,
+            "inv_storage": es_inv_bat,
             "grid": main_grid,
             "grid_fallback": main_grid_fallback,
-            "grid_subtract": goethe_grid,
+            "grid_subtract": es_grid_subtract,
             "soc": es_soc,
         }
     elif system_id == "goethe":
@@ -136,15 +200,15 @@ def system_sensor_spec(system_id: str) -> dict:
         }
     else:
         spec = {
-            "solar": es_solar + goethe_solar,
-            "storage": es_bat + goethe_bat,
-            "charge": goethe_charge,
-            "discharge": goethe_discharge,
-            "inv_storage": goethe_inv_bat,
+            "solar": list(dict.fromkeys(es_solar + goethe_solar)),
+            "storage": list(dict.fromkeys(es_bat + goethe_bat)),
+            "charge": list(dict.fromkeys(es_charge + goethe_charge)),
+            "discharge": list(dict.fromkeys(es_discharge + goethe_discharge)),
+            "inv_storage": list(dict.fromkeys(es_inv_bat + goethe_inv_bat)),
             "grid": main_grid,
             "grid_fallback": main_grid_fallback,
             "grid_subtract": [],
-            "soc": es_soc + goethe_soc,
+            "soc": list(dict.fromkeys(es_soc + goethe_soc)),
         }
 
     all_ids = sorted(

@@ -216,3 +216,13 @@ recorder_load_mapping:
   shelly_grid:
     - "sensor.shellypro3em_34987a4663b8_power"
     - "sensor.shellypro3em_ecc9ffe70b24_leistung"
+  es_soc:
+    - "sensor.solar_energiesystem_solix_power_dock_gesamtladestand"
+    - "sensor.solarbank_4_e5000_pro_ladestand"
+    - "sensor.solarbank_4_e5000_pro_ladestand_2"
+    - "sensor.solarbank_3_e2700_pro_ladestand"
+  goethe_soc:
+    - "sensor.solarbank_2_e1600_ac_ladestand"
+    - "sensor.solix_1_ladestand"
+    - "sensor.solix_2_ladestand"
+    - "sensor.marstek_venuse_3_0_state_of_charge"
